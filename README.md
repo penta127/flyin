@@ -1,91 +1,122 @@
-# Drone Simulation Challenge Maps
+*This project has been created as part of the 42 curriculum by penta127.*
 
-This collection contains carefully crafted maps designed to test different aspects of drone pathfinding algorithms, from basic navigation to complex optimization challenges.
+# Fly-in
 
-## Map Categories
+## Description
 
-### 🟢 Easy Maps
-**Target**: Beginners, basic algorithm testing
-- `01_linear_path.txt` - Simple linear progression (2 drones)
-- `02_simple_fork.txt` - Basic path splitting (3 drones)  
-- `03_basic_capacity.txt` - Introduction to capacity constraints (4 drones)
+Fly-in is a turn-based drone routing simulator. It reads a text map, then moves
+every drone from the start hub to the end hub while respecting zone and
+connection capacities. Normal and priority zones take one turn to enter;
+restricted zones take two turns; blocked zones cannot be entered.
 
-### 🟡 Medium Maps
-**Target**: Intermediate challenges, algorithm optimization
-- `01_dead_end_trap.txt` - Dead ends that can trap naive algorithms (5 drones)
-- `02_circular_loop.txt` - Circular paths with restricted zones (6 drones)
-- `03_priority_puzzle.txt` - Optimal path selection with priority zones (4 drones)
+The project uses Python's standard library for graph operations. It does not
+depend on `networkx`, `graphlib`, or another graph-processing package.
 
-### 🔴 Hard Maps
-**Target**: Advanced algorithms, stress testing
-- `01_maze_nightmare.txt` - Complex maze with multiple traps and loops (8 drones)
-- `02_capacity_hell.txt` - Extreme capacity constraints requiring careful timing (12 drones)
-- `03_ultimate_challenge.txt` - **THE ULTIMATE TEST** - All challenges combined (15 drones)
+## Instructions
 
-### ⚫ Challenger Maps
-**Target**: Research and algorithmic limits exploration
-- `01_the_impossible_dream.txt` - **THE IMPOSSIBLE DREAM** - Quasi-unsolvable challenge (25 drones)
+Python 3.10 or later is required. Install the development tools and run a map
+from the repository root:
 
-> ⚠️ **WARNING**: Challenger maps are designed to push algorithmic limits and may not be solvable by most implementations. They are intended for research, stress testing, and algorithmic exploration rather than validation. The goal is to challenge the boundaries of what's possible, not to pass evaluation criteria.
+```bash
+make install
+make run MAP=easy/01_linear_path.txt
+```
 
-> 🏆 **CHALLENGE RECORD**: The reference implementation solves "The Impossible Dream" in **41 turns**. Can you beat this record? This serves as a benchmark for algorithmic optimization and provides a concrete goal for advanced implementations.
+The module can also be run directly:
 
-## Challenge Types Covered
+```bash
+PYTHONPATH=srcs python3 -m fly_in easy/01_linear_path.txt
+PYTHONPATH=srcs python3 -m fly_in easy/01_linear_path.txt --visual
+PYTHONPATH=srcs python3 -m fly_in easy/01_linear_path.txt --capacity-info
+```
 
-### 🎯 **Dead End Traps**
-Maps contain paths that lead nowhere, testing if algorithms can backtrack or avoid getting stuck.
+`--max-routes N` limits the candidate routes collected by the pathfinder.
+`--max-turns N` changes the simulation safety limit. Run `make test` for the
+automated tests and `make lint` for flake8 and mypy.
 
-### 🔄 **Circular Loops** 
-Cycles in the graph that can cause infinite loops in poorly designed algorithms.
+## Algorithm explanation
 
-### ⚡ **Capacity Constraints**
-- Zone capacity limits (max_drones)
-- Connection capacity limits (max_link_capacity)
-- Timing-based bottlenecks
+The parser validates each definition and builds a custom undirected graph:
+zones are stored by name, connections by an unordered pair of endpoint names,
+and adjacency lists make neighbor lookup straightforward.
 
-### 🚀 **Zone Type Optimization**
-- `normal`: Standard 1-turn movement
-- `restricted`: 2-turn movement (slow but sometimes necessary)
-- `priority`: 1-turn movement but should be preferred
-- `blocked`: Completely inaccessible
+The pathfinder runs Dijkstra's algorithm from the goal to estimate the remaining
+cost from every reachable zone. Entering a restricted zone costs two in the
+estimate, entering a priority zone costs less than entering a normal zone, and
+blocked zones are omitted. It also collects a bounded set of simple candidate
+routes with breadth-first search. No graph library is used.
 
-### 🧩 **Complex Topology**
-- Multiple valid paths with different costs
-- Convergence points requiring coordination
-- Multi-layer challenges
+During each turn, the simulator considers drones closer to the goal first, then
+gives longer-waiting drones priority. A drone may choose only a neighbor that
+reduces its remaining path cost. Before accepting a move, the simulator checks
+the current turn's link usage and projected zone occupancy, including drones
+leaving a zone during that turn. This gives a simple, deterministic way to
+resolve contention without allowing drones to exceed capacity. A restricted
+move reserves space at its destination and occupies its connection until the
+following turn, when arrival is mandatory.
 
-## Testing Strategy
+This is a greedy next-hop strategy, not a proof of globally minimal turn count.
+It favors valid progress and throughput while remaining small enough to inspect
+and explain. In particular, complex maps can require better scheduling than
+this local strategy provides.
 
-1. **Start with Easy**: Ensure basic functionality works
-2. **Progress to Medium**: Test algorithm robustness
-3. **Challenge with Hard**: Stress test optimization and edge cases
-4. **Ultimate Test**: `03_ultimate_challenge.txt` combines all difficulties
+## Output and visualization
 
-## Expected Behavior
+Normal output uses one line per simulation turn. Each moving drone is written
+as `D<ID>-<destination>`; a restricted-zone departure is shown with its
+connection name. A drone that waits is omitted. Visual and capacity details go
+to standard error so the movement log on standard output stays usable by an
+evaluator.
 
-All maps are designed to be solvable with a well-implemented algorithm. However:
+`--visual` prints the turn number, zone occupancy, drone positions, and moves.
+Known color names from map metadata are displayed with terminal colors; zone
+types supply a default color when no color was specified. `--capacity-info`
+prints each zone's occupancy and each connection's capacity use after every
+turn.
 
-- **Easy maps**: Should solve quickly with any reasonable approach
-- **Medium maps**: May require backtracking, path optimization, or capacity management
-- **Hard maps**: Demand sophisticated algorithms with proper conflict resolution and optimization
+## Example
 
-## Performance Benchmarks
+Input:
 
-- **Easy**: < 10 simulation turns typically
-- **Medium**: 10-30 simulation turns depending on optimization
-- **Hard**: 30+ simulation turns, focus on finding valid solutions
-- **Challenger**: **Record to beat: 41 turns** for "The Impossible Dream" - designed for algorithmic research
+```text
+nb_drones: 1
+start_hub: start 0 0
+hub: middle 1 0
+end_hub: goal 2 0
+connection: start-middle
+connection: middle-goal
+```
 
-## Visual Representation
+Expected output:
 
-Maps use color coding for enhanced understanding:
-- 🟢 **Green**: Start/End zones
-- 🔵 **Blue**: Normal paths
-- 🟡 **Yellow**: Junction/merge points
-- 🟠 **Orange**: Bottlenecks/gates
-- 🔴 **Red**: Dead ends/traps
-- 🟣 **Purple**: Restricted zones
-- 🔵 **Cyan**: Priority zones
+```text
+D1-middle
+D1-goal
+```
 
-Use the `--visual` flag to see colored terminal output during simulation!
-# fly_in
+## Project structure
+
+```text
+srcs/fly_in/   Parser, graph models, pathfinder, simulator, CLI, and renderers
+tests/         Parser, pathfinder, simulator, and rendering tests
+easy/          Easy reference maps
+medium/        Medium reference maps
+hard/          Hard reference maps
+challenger/    Optional challenge map
+```
+
+## Japanese review notes
+
+- [Review preparation sheet](./REVIEW_PREP_JP.md)
+- [Code guide](./CODE_GUIDE_JP.md)
+
+## Resources
+
+- The project subject and map format are included in `fly_in.txt`.
+- Python documentation: <https://docs.python.org/3/>
+- Dijkstra's algorithm: <https://en.wikipedia.org/wiki/Dijkstra%27s_algorithm>
+
+AI assistance was used to help implement and test the parser, pathfinding,
+simulation, and documentation. The learner should review the code, run the
+tests, and be able to explain and take responsibility for every part during
+peer review.
